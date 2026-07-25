@@ -1,7 +1,7 @@
 [package]
 name = "qmk_hid"
-version = "0.1.11"
-edition = "2021"
+version = "0.1.13-corne.1"
+edition = "2024"
 license = "BSD-3-Clause"
 description = "Commandline tool to interact with QMK devices via their raw HID interface"
 authors = ["Daniel Schaefer <dhs@frame.work>"]
@@ -9,8 +9,8 @@ keywords = ["hid", "qmk", "keyboard"]
 repository = "https://github.com/FrameworkComputer/qmk_hid"
 
 [dependencies]
-clap = { version = "4.3", features = ["derive"] }
-hidapi = "2.3"
+clap = { version = "4.5", features = ["derive"] }
+hidapi = "=2.6.4"
 
 [build-dependencies]
-static_vcruntime = "2.0"
+static_vcruntime = "3.0"
