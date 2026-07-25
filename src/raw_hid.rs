@@ -4,10 +4,9 @@ use hidapi::HidDevice;
 
 use crate::QmkError;
 
-// ChibiOS won't respond if we send 32.
-// Currently I hardcoded it to ignore. But in upstream QMK/ChibiOS we have to send 33 bytes.
-// See raw_hid_send in tmk_core/protocol/chibios/usb_main.c
 pub const RAW_HID_BUFFER_SIZE: usize = 32;
+pub const RAW_HID_HOST_BUFFER_SIZE: usize = RAW_HID_BUFFER_SIZE + 1;
+pub const RAW_HID_READ_TIMEOUT_MS: i32 = 1000;
 
 pub const RAW_USAGE_PAGE: u16 = 0xFF60;
 pub const CONSOLE_USAGE_PAGE: u16 = 0xFF31;
@@ -21,13 +20,14 @@ pub fn send_message(
     msg: Option<&[u8]>,
     out_len: usize,
 ) -> Result<Vec<u8>, QmkError> {
-    // TODO: Why fill the rest with 0xFE? hidapitester uses 0x00
-    let mut data = vec![0xFE; RAW_HID_BUFFER_SIZE];
+    // hidapi includes the report ID byte in writes, in addition to the
+    // device's 32-byte report.
+    let mut data = vec![0x00; RAW_HID_HOST_BUFFER_SIZE];
     data[0] = 0x00; // NULL report ID
     data[1] = message_id;
 
     if let Some(msg) = msg {
-        assert!(msg.len() <= RAW_HID_BUFFER_SIZE);
+        assert!(msg.len() < RAW_HID_BUFFER_SIZE);
         let data_msg = &mut data[2..msg.len() + 2];
         data_msg.copy_from_slice(msg);
     }
@@ -49,17 +49,21 @@ pub fn send_message(
         return Ok(vec![]);
     }
 
-    dev.set_blocking_mode(true).unwrap();
-
-    let mut buf: Vec<u8> = vec![0xFE; RAW_HID_BUFFER_SIZE];
-    let res = dev.read(buf.as_mut_slice());
+    let mut buf: Vec<u8> = vec![0x00; RAW_HID_BUFFER_SIZE];
+    let res = dev.read_timeout(buf.as_mut_slice(), RAW_HID_READ_TIMEOUT_MS);
     match res {
-        Ok(_size) => {
-            //println!("Read: {}", size);
-            //println!("out_len: {}", out_len);
-            //println!("buf: {:?}", buf);
-            Ok(buf[1..out_len + 1].to_vec())
+        Ok(0) => {
+            println!("Read timed out after {RAW_HID_READ_TIMEOUT_MS}ms");
+            Err(QmkError)
         }
+        Ok(size) if size <= out_len => {
+            println!(
+                "Short HID response: expected at least {}, got {size}",
+                out_len + 1
+            );
+            Err(QmkError)
+        }
+        Ok(_) => Ok(buf[1..out_len + 1].to_vec()),
         Err(err) => {
             println!("Read err: {err:?}");
             Err(QmkError)

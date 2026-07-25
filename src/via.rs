@@ -39,11 +39,7 @@ pub enum ViaKeyboardValueId {
 }
 
 pub enum ViaChannelId {
-    //CustomChannel    = 0,
     BacklightChannel = 1,
-    //RgblightChannel  = 2,
-    RgbMatrixChannel = 3,
-    //AudioChannel     = 4,
 }
 
 pub enum ViaBacklightValue {
@@ -51,18 +47,12 @@ pub enum ViaBacklightValue {
     Effect = 2,
 }
 
-//enum ViaRgbLightValue {
-//    Brightness  = 1,
-//    Effect      = 2,
-//    EffectSpeed = 3,
-//    Color       = 4,
-//}
-
-pub enum ViaRgbMatrixValue {
-    Brightness = 1,
-    Effect = 2,
-    EffectSpeed = 3,
-    Color = 4,
+// Older Vial/QMK firmware uses the legacy RGBLIGHT value IDs.
+pub enum ViaRgbLightValue {
+    Brightness = 0x80,
+    Effect = 0x81,
+    EffectSpeed = 0x82,
+    Color = 0x83,
 }
 
 /// Get the VIA protocol version. Latest one is 0x000B
@@ -92,23 +82,22 @@ pub fn set_keyboard_value(
 }
 
 pub fn get_rgb_u8(dev: &HidDevice, value: u8) -> Result<u8, QmkError> {
-    let msg = vec![ViaChannelId::RgbMatrixChannel as u8, value];
-    let output = send_message(dev, ViaCommandId::CustomGetValue as u8, Some(&msg), 3)?;
-    //println!("Current value: {:?}", output);
-    Ok(output[2])
+    let msg = vec![value];
+    let output = send_message(dev, ViaCommandId::CustomGetValue as u8, Some(&msg), 2)?;
+    Ok(output[1])
 }
 
 pub fn set_rgb_u8(dev: &HidDevice, value: u8, value_data: u8) -> Result<(), QmkError> {
-    // data = [ command_id, channel_id, value_id, value_data ]
-    let msg = vec![ViaChannelId::RgbMatrixChannel as u8, value, value_data];
-    send_message(dev, ViaCommandId::CustomSetValue as u8, Some(&msg), 0)?;
+    // Legacy Vial lighting data = [command_id, value_id, value_data].
+    let msg = vec![value, value_data];
+    // Vial echoes every request. Drain that response before the next get.
+    send_message(dev, ViaCommandId::CustomSetValue as u8, Some(&msg), 2)?;
     Ok(())
 }
 
 pub fn save_rgb(dev: &HidDevice) -> Result<(), QmkError> {
-    // data = [ command_id, channel_id, value_id, value_data ]
-    let msg = vec![ViaChannelId::RgbMatrixChannel as u8];
-    send_message(dev, ViaCommandId::CustomSave as u8, Some(&msg), 0)?;
+    // Legacy Vial acknowledges save requests as well.
+    send_message(dev, ViaCommandId::CustomSave as u8, None, 1)?;
     Ok(())
 }
 
@@ -122,24 +111,17 @@ pub fn set_rgb_color(
     let hue = hue.unwrap_or(cur_hue);
     let saturation = saturation.unwrap_or(cur_saturation);
 
-    let msg = vec![
-        ViaChannelId::RgbMatrixChannel as u8,
-        ViaRgbMatrixValue::Color as u8,
-        hue,
-        saturation,
-    ];
-    send_message(dev, ViaCommandId::CustomSetValue as u8, Some(&msg), 0)?;
+    let msg = vec![ViaRgbLightValue::Color as u8, hue, saturation];
+    // Vial echoes every request. Drain that response before the next get.
+    send_message(dev, ViaCommandId::CustomSetValue as u8, Some(&msg), 3)?;
 
     Ok(())
 }
 
 pub fn get_rgb_color(dev: &HidDevice) -> Result<(u8, u8), QmkError> {
-    let msg = vec![
-        ViaChannelId::RgbMatrixChannel as u8,
-        ViaRgbMatrixValue::Color as u8,
-    ];
-    let output = send_message(dev, ViaCommandId::CustomGetValue as u8, Some(&msg), 4)?;
-    Ok((output[2], output[3]))
+    let msg = vec![ViaRgbLightValue::Color as u8];
+    let output = send_message(dev, ViaCommandId::CustomGetValue as u8, Some(&msg), 3)?;
+    Ok((output[1], output[2]))
 }
 
 pub fn get_backlight(dev: &HidDevice, value: u8) -> Result<u8, QmkError> {

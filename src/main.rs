@@ -11,6 +11,8 @@ use qmk_hid::raw_hid::*;
 use qmk_hid::via::*;
 use qmk_hid::*;
 
+const CORNE_RGBLIGHT_LIMIT_VAL: f32 = 120.0;
+
 #[derive(Subcommand, Debug)]
 enum Commands {
     Factory(FactorySubcommand),
@@ -222,9 +224,9 @@ fn use_device(args: &ClapCli, api: &HidApi, dev_info: &DeviceInfo) {
                 // Works with RGB and single zone backlight keyboards
                 // Device indication doesn't work well with all effects
                 // So it's best to save the currently configured one, switch to solid color and later back.
-                let cur_effect = get_rgb_u8(&device, ViaRgbMatrixValue::Effect as u8).unwrap();
+                let cur_effect = get_rgb_u8(&device, ViaRgbLightValue::Effect as u8).unwrap();
                 // Solid effect is always 1
-                set_rgb_u8(&device, ViaRgbMatrixValue::Effect as u8, 1).unwrap();
+                set_rgb_u8(&device, ViaRgbLightValue::Effect as u8, 1).unwrap();
 
                 // QMK recommends to repeat this 6 times, every 200ms
                 for _ in 0..6 {
@@ -233,33 +235,33 @@ fn use_device(args: &ClapCli, api: &HidApi, dev_info: &DeviceInfo) {
                 }
 
                 // Restore effect
-                set_rgb_u8(&device, ViaRgbMatrixValue::Effect as u8, cur_effect).unwrap();
+                set_rgb_u8(&device, ViaRgbLightValue::Effect as u8, cur_effect).unwrap();
             } else if let Some(arg_brightness) = args.rgb_brightness {
                 if let Some(percentage) = arg_brightness {
-                    let brightness = (255.0 * percentage as f32) / 100.0;
+                    let brightness = (CORNE_RGBLIGHT_LIMIT_VAL * percentage as f32) / 100.0;
                     set_rgb_u8(
                         &device,
-                        ViaRgbMatrixValue::Brightness as u8,
+                        ViaRgbLightValue::Brightness as u8,
                         brightness.round() as u8,
                     )
                     .unwrap();
                 }
-                let brightness = get_rgb_u8(&device, ViaRgbMatrixValue::Brightness as u8).unwrap();
-                let percentage = (100.0 * brightness as f32) / 255.0;
+                let brightness = get_rgb_u8(&device, ViaRgbLightValue::Brightness as u8).unwrap();
+                let percentage = (100.0 * brightness as f32) / CORNE_RGBLIGHT_LIMIT_VAL;
                 println!("Brightness: {}%", percentage.round());
                 save(args.save, &device);
             } else if let Some(arg_effect) = args.rgb_effect {
                 if let Some(effect) = arg_effect {
-                    set_rgb_u8(&device, ViaRgbMatrixValue::Effect as u8, effect).unwrap();
+                    set_rgb_u8(&device, ViaRgbLightValue::Effect as u8, effect).unwrap();
                 }
-                let effect = get_rgb_u8(&device, ViaRgbMatrixValue::Effect as u8).unwrap();
+                let effect = get_rgb_u8(&device, ViaRgbLightValue::Effect as u8).unwrap();
                 println!("Effect: {effect}");
                 save(args.save, &device);
             } else if let Some(arg_speed) = args.rgb_effect_speed {
                 if let Some(speed) = arg_speed {
-                    set_rgb_u8(&device, ViaRgbMatrixValue::EffectSpeed as u8, speed).unwrap();
+                    set_rgb_u8(&device, ViaRgbLightValue::EffectSpeed as u8, speed).unwrap();
                 }
-                let speed = get_rgb_u8(&device, ViaRgbMatrixValue::EffectSpeed as u8).unwrap();
+                let speed = get_rgb_u8(&device, ViaRgbLightValue::EffectSpeed as u8).unwrap();
                 println!("Effect Speed: {speed}");
                 save(args.save, &device);
             } else if let Some(arg_saturation) = &args.rgb_saturation {

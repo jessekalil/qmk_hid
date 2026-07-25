@@ -2,6 +2,29 @@
 
 Commandline tool to interact with QMK devices via their raw HID interface.
 
+## Corne Vial compatibility fork
+
+The `corne-vial-rgblight` branch targets the legacy Vial firmware shipped for
+the foostan Corne with USB VID:PID `4653:0001`. It is based on upstream
+`v0.1.11` and adapts QMK HID for this firmware's protocol:
+
+- send the complete 32-byte RAW HID report plus hidapi's report ID byte;
+- use legacy Vial RGBLIGHT value IDs (`0x80` through `0x83`);
+- drain Vial's echoed write responses before reading current state;
+- treat the firmware's safe `RGBLIGHT_LIMIT_VAL` of 120 as 100% brightness;
+- time out unanswered HID reads instead of blocking indefinitely.
+
+This is a hardware-specific variant and may not be compatible with the modern
+VIA RGB Matrix protocol used by the Framework devices targeted upstream.
+
+Build and query the Corne with:
+
+```sh
+cargo build --release
+./target/release/qmk_hid --vid 4653 --pid 0001 via --rgb-effect
+./target/release/qmk_hid --vid 4653 --pid 0001 via --rgb-color green --save
+```
+
 Currently focusing on the VIA API.
 It will soon be superceded by QMK XAP, but that isn't ready yet.
 
@@ -15,7 +38,8 @@ On Windows download the `qmk_gui.exe` and run it.
 
 ## Running
 
-Download the latest binary from the [releases page](https://github.com/FrameworkComputer/qmk_hid/releases).
+Upstream binaries are available from the [FrameworkComputer releases page](https://github.com/FrameworkComputer/qmk_hid/releases).
+Build this hardware-specific fork from source to use its Corne changes.
 
 The examples call the binary with the name `qmk_hid`, as used on Linux.
 If you're on Windows, use `qmk_hid.exe`, and when building from source,

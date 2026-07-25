@@ -169,7 +169,6 @@ pub fn save(save: bool, dev: &HidDevice) {
     }
 
     save_rgb(dev).unwrap();
-    save_backlight(dev).unwrap();
 }
 
 pub fn color_as_hue(color: Color) -> u8 {
