@@ -1,213 +1,192 @@
-# QMK HID
+# Corne HID
 
-Commandline tool to interact with QMK devices via their raw HID interface.
+Rust-only command-line configurator for the legacy Vial firmware used by the
+foostan Corne keyboard.
 
-## Corne Vial compatibility fork
+This project is an independent, hardware-focused fork of
+[FrameworkComputer/qmk_hid](https://github.com/FrameworkComputer/qmk_hid). It
+keeps the generic RAW HID transport but replaces the Framework-specific paths
+with the protocol required by this Corne firmware.
 
-The `corne-vial-rgblight` branch targets the legacy Vial firmware shipped for
-the foostan Corne with USB VID:PID `4653:0001`. It is based on upstream
-`v0.1.11` and adapts QMK HID for this firmware's protocol:
+## Supported Hardware
 
-- send the complete 32-byte RAW HID report plus hidapi's report ID byte;
-- use legacy Vial RGBLIGHT value IDs (`0x80` through `0x83`);
-- drain Vial's echoed write responses before reading current state;
-- treat the firmware's safe `RGBLIGHT_LIMIT_VAL` of 120 as 100% brightness;
-- time out unanswered HID reads instead of blocking indefinitely.
+The tested device reports:
 
-This is a hardware-specific variant and may not be compatible with the modern
-VIA RGB Matrix protocol used by the Framework devices targeted upstream.
+| Property | Value |
+| --- | --- |
+| Manufacturer | `foostan` |
+| Product | `Corne` |
+| USB VID:PID | `4653:0001` |
+| USB serial | `vial:f64c2b3c` |
+| RAW HID usage page | `0xFF60` |
+| VIA protocol | `0x0009` |
+| Vial protocol | `6` |
+| Lighting | Legacy QMK RGBLIGHT |
+| RGB brightness limit | `120/255`, displayed as 100% |
+| Available effects | `0..34` |
 
-Build and query the Corne with:
+The CLI defaults to VID `4653` and PID `0001`, so those flags are normally not
+needed.
 
-```sh
-cargo build --release
-./target/release/qmk_hid --vid 4653 --pid 0001 via --rgb-effect
-./target/release/qmk_hid --vid 4653 --pid 0001 via --rgb-color green --save
-```
+## Why This Fork Exists
 
-Currently focusing on the VIA API.
-It will soon be superceded by QMK XAP, but that isn't ready yet.
+The upstream `qmk_hid` v0.1.11 client did not interoperate with this firmware:
 
-Tested to work on Windows and Linux, without any drivers or admin privileges.
+- hidapi writes require a report ID byte plus the 32-byte RAW HID report;
+- this firmware uses legacy RGBLIGHT value IDs `0x80` through `0x83`;
+- Vial echoes write commands, so those replies must be drained before a get;
+- unsupported reads must time out instead of blocking forever;
+- the Corne firmware caps brightness at 120 for USB power safety.
 
-## Running
+This fork implements those details directly and intentionally does not include
+the former Python GUI, Framework factory commands, firmware flashing, modern
+VIA RGB Matrix channels, or separate backlight controls.
 
-Upstream binaries are available from the [FrameworkComputer releases page](https://github.com/FrameworkComputer/qmk_hid/releases).
-Build this hardware-specific fork from source to use its Corne changes.
+## Build
 
-The examples call the binary with the name `qmk_hid`, as used on Linux.
-If you're on Windows, use `qmk_hid.exe`, and when building from source,
-use `cargo run --`.
+Requirements:
 
-###### Show the help
+- Rust 1.92.0, selected by `rust-toolchain.toml`
+- `libudev` development files on Linux
 
-```sh
-> qmk_hid
-RAW HID and VIA commandline for QMK devices
-
-Usage: qmk_hid [OPTIONS] [COMMAND]
-
-Commands:
-  via      Via
-  qmk      QMK
-  help     Print this message or the help of the given subcommand(s)
-
-Options:
-  -l, --list       List connected HID devices
-  -v, --verbose    Verbose outputs to the console
-      --vid <VID>  VID (Vendor ID) in hex digits
-      --pid <PID>  PID (Product ID) in hex digits
-  -h, --help       Print help information
-  -V, --version    Print version information
-
-> qmk_hid via
-Via
-
-Usage: qmk_hid via [OPTIONS]
-
-Options:
-      --info
-          Get VIA protocol and config information (most likely NOT what you're looking for)
-      --device-indication
-          Flash device indication (backlight) 3x
-      --rgb-brightness [<RGB_BRIGHTNESS>]
-          Set RGB brightness percentage or get, if no value provided
-      --rgb-effect [<RGB_EFFECT>]
-          Set RGB effect or get, if no value provided
-      --rgb-effect-speed [<RGB_EFFECT_SPEED>]
-          Set RGB effect speed or get, if no value provided (0-255)
-      --rgb-hue [<RGB_HUE>]
-          Set RGB hue or get, if no value provided. (0-255)
-      --rgb-color <RGB_COLOR>
-          Set RGB color [possible values: red, yellow, green, cyan, blue, purple, white]
-      --rgb-saturation [<RGB_SATURATION>]
-          Set RGB saturation or get, if no value provided. (0-255)
-      --backlight [<BACKLIGHT>]
-          Set backlight brightness percentage or get, if no value provided
-      --backlight-breathing [<BACKLIGHT_BREATHING>]
-          Set backlight breathing or get, if no value provided [possible values: true, false]
-      --save
-          Save RGB/backlight value, otherwise it won't persist through keyboard reboot. Can be used by itself or together with other argument
-      --eeprom-reset
-          Reset the EEPROM contents (Not supported by all firmware)
-      --bootloader
-          Jump to the bootloader (Not supported by all firmware)
-  -h, --help
-          Print help information
-
-> qmk_hid qmk
-QMK
-
-Usage: qmk_hid qmk [OPTIONS]
-
-Options:
-  -c, --console  Listen to the console. Better to use `qmk console` (https://github.com/qmk/qmk_cli)
-  -h, --help     Print help information
-```
-
-###### List available devices
-```sh
-> qmk_hid -l
-32ac:0014
-  Manufacturer: "Framework Computer Inc"
-  Product:      "Framework 16 Numpad"
-  FW Version:   0.1.3
-  Serial No:    "FRALDLENA100000000"
-```
-
-###### Control that device
+Install the Linux dependency with one of:
 
 ```sh
-# If there is only one device, no filter needed
-> qmk_hid via --backlight
-Brightness: 0%
+# Arch Linux
+sudo pacman -S systemd-libs
 
-# If there are multiple devices, need to filter by either VID, PID or both
-> qmk_hid via --backlight
-More than 1 device found. Select a specific device with --vid and --pid
-> qmk_hid --vid 3434 via --backlight
-Brightness: 0%
+# Debian or Ubuntu
+sudo apt-get install libudev-dev
 
-# Get current RGB brightness
-> qmk_hid via --rgb-brightness 50
-Brightness: 50%
-
-# Set new RGB brightness
-> qmk_hid via --rgb-brightness 100
-Brightness: 100%
+# Fedora
+sudo dnf install systemd-devel
 ```
 
-**NOTE:** By default the settings are not saved. To make them persistent add
-the `--save` argument. Or run `qmk_hid via --save` by itself. Examples:
-
-```
-# Save directly
-> qmk_hid via --rgb-brightness 100 --save
-
-# Make a couple changes and save everything
-> qmk_hid via --rgb-effect 1
-> qmk_hid via --rgb-color red
-> qmk_hid via --rgb-brightness 100
-> qmk_hid via --save
-```
-
-###### Jumping to the bootloader, to reflash.
-
-Note: This will only work when the QMK firmware has this command enabled. This
-is not the default upstream behavior.
+Build the locked release:
 
 ```sh
-> qmk_hid via --bootloader
+cargo build --release --locked
+./target/release/corne_hid --version
 ```
 
-###### Reset EEPROM contents / Clear VIA config
+## Linux Permissions
 
-VIA stores its config in EEPROM (sometimes emulated in flash).
-When using a different keyboard with the same controller board you'll want to
-clear it, otherwise the previously stored VIA config overrides the hardcoded
-one.
+Vial-compatible keyboards communicate through `hidraw`. If your distribution
+does not already grant access, create `/etc/udev/rules.d/59-vial.rules`:
 
-This becomes obvious when trying to change the hardcoded keymap but the
-behavior does not change.
+```udev
+KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{serial}=="*vial:f64c2b3c*", MODE="0660", GROUP="users", TAG+="uaccess", TAG+="udev-acl"
+```
 
-The command only does something when the firmware has `VIA_EEPROM_ALLOW_RESET` defined.
+Reload the rules and reconnect the keyboard:
 
 ```sh
-> qmk_hid via --eeprom-config
+sudo udevadm control --reload-rules
+sudo udevadm trigger
 ```
 
-###### Testing the RGB LEDs
+## Usage
+
+List the detected RAW HID interface:
 
 ```sh
-# Use "device indication" to flash backlight 3 times
-qmk_hid via --device-indication
-
-# Turn RGB off
-qmk_hid via --rgb-effect 0
-
-# Turn all LEDs on
-qmk_hid via --rgb-effect 1
-
-# Change color
-qmk_hid via --rgb-color red
-qmk_hid via --rgb-color yellow
-qmk_hid via --rgb-color green
-qmk_hid via --rgb-color cyan
-qmk_hid via --rgb-color blue
-qmk_hid via --rgb-color purple
-qmk_hid via --rgb-color white
-
-# Enable a mode that reacts to keypresses
-# Note that the effect numbers can be different per keyboard
-# On Framework 16 we currently enable all, then 38 is `SOLID_REACTIVE_MULTICROSS`
-qmk_hid via --rgb-effect 38
+corne_hid --list
+corne_hid --verbose --list
 ```
 
-## Building from source
-
-Pre-requisites: Rust, libudev
+Read the current RGB state:
 
 ```sh
-cargo build
-ls -l target/debug/qmk_hid
+corne_hid via --rgb-brightness
+corne_hid via --rgb-effect
+corne_hid via --rgb-effect-speed
+corne_hid via --rgb-hue
+corne_hid via --rgb-saturation
 ```
+
+Apply temporary changes:
+
+```sh
+corne_hid via --rgb-color green
+corne_hid via --rgb-brightness 100
+corne_hid via --rgb-effect 2
+```
+
+Persist a change in the keyboard EEPROM:
+
+```sh
+corne_hid via --rgb-color green --save
+corne_hid via --rgb-effect 2 --save
+```
+
+Multiple invocations can be saved together at the end:
+
+```sh
+corne_hid via --rgb-color purple
+corne_hid via --rgb-brightness 50
+corne_hid via --rgb-effect 5
+corne_hid via --save
+```
+
+Available named colors are `red`, `yellow`, `green`, `cyan`, `blue`, `purple`,
+and `white`. Hue and saturation can also be set directly from 0 through 255.
+
+## RGB Effects
+
+| Modes | Effect |
+| --- | --- |
+| `0` | Off |
+| `1` | Static color |
+| `2..5` | Breathing, slow to fast |
+| `6..8` | Rainbow mood, slow to fast |
+| `9..14` | Rainbow swirl, three speeds in both directions |
+| `15..20` | Snake, three speeds in both directions |
+| `21..23` | Knight rider, slow to fast |
+| `24` | Christmas red and green |
+| `25..34` | Static gradients, five ranges in both directions |
+
+Modes above 34 are not compiled into the tested firmware. The CLI rejects
+them instead of relying on the firmware to clamp them to mode 34.
+
+## Diagnostic And Advanced Commands
+
+Read VIA diagnostic values:
+
+```sh
+corne_hid via --info
+```
+
+Listen to a QMK console endpoint, if the installed firmware exposes one:
+
+```sh
+corne_hid qmk --console
+```
+
+The following commands can erase configuration or enter the bootloader. They
+are firmware-dependent and should only be used with a known recovery path:
+
+```sh
+corne_hid via --eeprom-reset
+corne_hid via --bootloader
+```
+
+## Development
+
+Run the same checks used by CI:
+
+```sh
+cargo fmt --all -- --check
+cargo clippy --all-targets --locked -- -D warnings
+cargo test --locked
+cargo build --release --locked
+```
+
+## Provenance
+
+The tested baseline is tagged `corne-vial-v0.1.11-tested`. Rust dependencies
+and the toolchain were updated to the versions used by upstream qmk_hid
+v0.1.13, while the Python GUI and Framework-specific functionality were not
+imported.
+
+See [LICENSE.md](LICENSE.md) for the original BSD-3-Clause license and
+attribution.

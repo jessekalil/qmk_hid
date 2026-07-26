@@ -5,7 +5,7 @@ edition = "2024"
 license = "BSD-3-Clause"
 description = "Command-line HID configurator for legacy Vial foostan Corne keyboards"
 authors = ["Daniel Schaefer <dhs@frame.work>"]
-keywords = ["hid", "qmk", "keyboard"]
+keywords = ["hid", "qmk", "vial", "corne", "keyboard"]
 repository = "https://github.com/jessekalil/qmk_hid"
 
 [dependencies]
