@@ -9,10 +9,6 @@ pub const RAW_HID_HOST_BUFFER_SIZE: usize = RAW_HID_BUFFER_SIZE + 1;
 pub const RAW_HID_READ_TIMEOUT_MS: i32 = 1000;
 
 pub const RAW_USAGE_PAGE: u16 = 0xFF60;
-pub const CONSOLE_USAGE_PAGE: u16 = 0xFF31;
-/// Generic Desktop
-pub const G_DESK_USAGE_PAGE: u16 = 0x01;
-pub const CONSUMER_USAGE_PAGE: u16 = 0x0C;
 
 pub fn send_message(
     dev: &HidDevice,
@@ -67,24 +63,6 @@ pub fn send_message(
         Err(err) => {
             println!("Read err: {err:?}");
             Err(QmkError)
-        }
-    }
-}
-
-// TODO: I actually don't think this is QMK specific
-// Same protocol as https://www.pjrc.com/teensy/hid_listen.html
-pub fn qmk_console(dev: &HidDevice) {
-    loop {
-        let mut buf: Vec<u8> = vec![0xFE; RAW_HID_BUFFER_SIZE];
-        let res = dev.read(buf.as_mut_slice());
-        match res {
-            Ok(_size) => {
-                let string = String::from_utf8_lossy(&buf);
-                print!("{string}");
-            }
-            Err(err) => {
-                println!("Read err: {err:?}");
-            }
         }
     }
 }

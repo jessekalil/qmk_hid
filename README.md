@@ -25,8 +25,8 @@ The tested device reports:
 | RGB brightness limit | `120/255`, displayed as 100% |
 | Available effects | `0..34` |
 
-The CLI defaults to VID `4653` and PID `0001`, so those flags are normally not
-needed.
+The CLI only selects VID `4653`, PID `0001`, RAW HID usage page `0xFF60`, and
+interface `1`. It cannot send legacy commands to unrelated QMK devices.
 
 ## Why This Fork Exists
 
@@ -154,12 +154,6 @@ Read VIA diagnostic values:
 
 ```sh
 corne_hid via --info
-```
-
-Listen to a QMK console endpoint, if the installed firmware exposes one:
-
-```sh
-corne_hid qmk --console
 ```
 
 The following commands can erase configuration or enter the bootloader. They

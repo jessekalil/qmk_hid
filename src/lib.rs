@@ -8,7 +8,7 @@ use std::fmt;
 use crate::raw_hid::*;
 use crate::via::*;
 
-use hidapi::{DeviceInfo, HidApi, HidDevice, HidError};
+use hidapi::{DeviceInfo, HidApi, HidDevice};
 
 #[derive(Debug)]
 pub struct QmkError;
@@ -39,12 +39,9 @@ pub enum Color {
     White,
 }
 
-const QMK_INTERFACE: i32 = 0x01;
-
-pub struct Found {
-    pub raw_usages: Vec<DeviceInfo>,
-    pub console_usages: Vec<DeviceInfo>,
-}
+pub const CORNE_VENDOR_ID: u16 = 0x4653;
+pub const CORNE_PRODUCT_ID: u16 = 0x0001;
+const CORNE_RAW_INTERFACE: i32 = 0x01;
 
 /// Format BCD version
 ///
@@ -66,29 +63,20 @@ pub fn format_bcd(bcd: u16) -> String {
 
 const NOT_SET: &str = "NOT SET";
 
-pub fn find_devices(
-    api: &HidApi,
-    list: bool,
-    verbose: bool,
-    args_vid: Option<&str>,
-    args_pid: Option<&str>,
-) -> Found {
-    let mut found: Found = Found {
-        raw_usages: vec![],
-        console_usages: vec![],
-    };
+pub fn find_corne_devices(api: &HidApi, list: bool, verbose: bool) -> Vec<DeviceInfo> {
+    let mut found = vec![];
+
     for dev_info in api.device_list() {
         let vid = dev_info.vendor_id();
         let pid = dev_info.product_id();
         let interface = dev_info.interface_number();
-
-        // Print device information
         let usage_page = dev_info.usage_page();
-        if ![RAW_USAGE_PAGE, CONSOLE_USAGE_PAGE].contains(&usage_page) {
+
+        if vid != CORNE_VENDOR_ID || pid != CORNE_PRODUCT_ID || usage_page != RAW_USAGE_PAGE {
             continue;
         }
 
-        if (list && usage_page == RAW_USAGE_PAGE) || verbose {
+        if list || verbose {
             println!("{vid:04x}:{pid:04x}");
             let fw_ver = dev_info.release_number();
             println!(
@@ -109,59 +97,20 @@ pub fn find_devices(
                 println!("  VID/PID:      {vid:04x}:{pid:04x}");
                 println!("  Interface:    {}", dev_info.interface_number());
                 println!("  Path:         {:?}", dev_info.path());
-                print!("  Usage Page:   0x{:04X}", dev_info.usage_page());
-                match usage_page {
-                    RAW_USAGE_PAGE => println!(" (RAW_USAGE_PAGE)"),
-                    CONSOLE_USAGE_PAGE => println!(" (CONSOLE_USAGE_PAGE)"),
-                    G_DESK_USAGE_PAGE => println!(" (Generic Desktop Usage Page)"),
-                    CONSUMER_USAGE_PAGE => println!(" (CONSUMER_USAGE_PAGE)"),
-                    _ => println!(),
-                }
+                println!("  Usage Page:   0x{usage_page:04X} (RAW_USAGE_PAGE)");
             }
         }
 
-        // TODO: Use clap-num for this
-        let args_vid = args_vid
-            .as_ref()
-            .map(|s| u16::from_str_radix(s, 16).unwrap());
-        let args_pid = args_pid
-            .as_ref()
-            .map(|s| u16::from_str_radix(s, 16).unwrap());
-
-        // If filtering for specific VID or PID, skip all that don't match
-        if let Some(args_vid) = args_vid
-            && vid != args_vid
-        {
-            continue;
-        }
-        if let Some(args_pid) = args_pid
-            && pid != args_pid
-        {
-            continue;
-        }
-
-        match usage_page {
-            RAW_USAGE_PAGE => {
-                if interface != QMK_INTERFACE {
-                    println!(
-                        "Something is wrong with {vid}:{pid}. The interface isn't {QMK_INTERFACE}"
-                    );
-                } else {
-                    found.raw_usages.push(dev_info.clone());
-                }
-            }
-            CONSOLE_USAGE_PAGE => {
-                found.console_usages.push(dev_info.clone());
-            }
-            _ => {}
+        if interface != CORNE_RAW_INTERFACE {
+            println!(
+                "Ignoring Corne interface {interface}; expected RAW HID interface {CORNE_RAW_INTERFACE}"
+            );
+        } else {
+            found.push(dev_info.clone());
         }
     }
 
     found
-}
-
-pub fn new_hidapi() -> Result<HidApi, HidError> {
-    HidApi::new()
 }
 
 pub fn save(save: bool, dev: &HidDevice) {
