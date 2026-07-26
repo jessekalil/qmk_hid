@@ -12,7 +12,7 @@ jobs:
     name: Validate
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Install system dependencies
         run: |
@@ -35,7 +35,7 @@ jobs:
         run: cargo build --release --locked
 
       - name: Upload Linux binary
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: corne_hid-linux-x86_64
           path: target/release/corne_hid
@@ -44,7 +44,7 @@ jobs:
     name: Build Windows
     runs-on: windows-2022
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Install Rust toolchain
         run: rustup show
@@ -53,7 +53,7 @@ jobs:
         run: cargo build --release --locked
 
       - name: Upload Windows binary
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: corne_hid-windows-x86_64
           path: target/release/corne_hid.exe
