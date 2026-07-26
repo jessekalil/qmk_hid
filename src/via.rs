@@ -8,7 +8,6 @@ use crate::{QmkError, raw_hid::*};
 pub enum ViaCommandId {
     GetProtocolVersion = 0x01, // always 0x01
     GetKeyboardValue = 0x02,
-    SetKeyboardValue = 0x03,
     //DynamicKeymapGetKeycode         = 0x04,
     //DynamicKeymapSetKeycode         = 0x05,
     //DynamicKeymapReset              = 0x06,
@@ -35,16 +34,6 @@ pub enum ViaKeyboardValueId {
     LayoutOptions = 0x02,
     SwitchMatrixState = 0x03,
     FirmwareVersion = 0x04,
-    DeviceIndication = 0x05,
-}
-
-pub enum ViaChannelId {
-    BacklightChannel = 1,
-}
-
-pub enum ViaBacklightValue {
-    Brightness = 1,
-    Effect = 2,
 }
 
 // Older Vial/QMK firmware uses the legacy RGBLIGHT value IDs.
@@ -68,17 +57,6 @@ pub fn get_keyboard_value(dev: &HidDevice, value: ViaKeyboardValueId) -> Result<
     let output = send_message(dev, ViaCommandId::GetKeyboardValue as u8, Some(&msg), 5)?;
     assert_eq!(output.len(), 5);
     Ok(u32::from_be_bytes(output[1..5].try_into().unwrap()))
-}
-
-pub fn set_keyboard_value(
-    dev: &HidDevice,
-    value: ViaKeyboardValueId,
-    number: u32,
-) -> Result<(), QmkError> {
-    assert!(number < (1 << 8)); // TODO: Support u32
-    let msg = vec![value as u8, number as u8];
-    send_message(dev, ViaCommandId::SetKeyboardValue as u8, Some(&msg), 0)?;
-    Ok(())
 }
 
 pub fn get_rgb_u8(dev: &HidDevice, value: u8) -> Result<u8, QmkError> {
@@ -122,25 +100,6 @@ pub fn get_rgb_color(dev: &HidDevice) -> Result<(u8, u8), QmkError> {
     let msg = vec![ViaRgbLightValue::Color as u8];
     let output = send_message(dev, ViaCommandId::CustomGetValue as u8, Some(&msg), 3)?;
     Ok((output[1], output[2]))
-}
-
-pub fn get_backlight(dev: &HidDevice, value: u8) -> Result<u8, QmkError> {
-    let msg = vec![ViaChannelId::BacklightChannel as u8, value];
-    let output = send_message(dev, ViaCommandId::CustomGetValue as u8, Some(&msg), 3)?;
-    Ok(output[2])
-}
-
-pub fn set_backlight(dev: &HidDevice, value: u8, value_data: u8) -> Result<(), QmkError> {
-    let msg = vec![ViaChannelId::BacklightChannel as u8, value, value_data];
-    send_message(dev, ViaCommandId::CustomSetValue as u8, Some(&msg), 0)?;
-    Ok(())
-}
-
-pub fn save_backlight(dev: &HidDevice) -> Result<(), QmkError> {
-    // data = [ command_id, channel_id, value_id, value_data ]
-    let msg = vec![ViaChannelId::BacklightChannel as u8];
-    send_message(dev, ViaCommandId::CustomSave as u8, Some(&msg), 0)?;
-    Ok(())
 }
 
 pub fn eeprom_reset(dev: &HidDevice) -> Result<(), QmkError> {

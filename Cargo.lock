@@ -115,6 +115,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b05b61dc5112cbb17e4b6cd61790d9845d13888356391624cbe7e41efeac1e75"
 
 [[package]]
+name = "corne_hid"
+version = "0.1.13-corne.1"
+dependencies = [
+ "clap",
+ "hidapi",
+ "static_vcruntime",
+]
+
+[[package]]
 name = "find-msvc-tools"
 version = "0.1.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -170,15 +179,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9695f8df41bb4f3d222c95a67532365f569318332d03d5f3f67f37b20e6ebdf0"
 dependencies = [
  "unicode-ident",
-]
-
-[[package]]
-name = "qmk_hid"
-version = "0.1.13-corne.1"
-dependencies = [
- "clap",
- "hidapi",
- "static_vcruntime",
 ]
 
 [[package]]

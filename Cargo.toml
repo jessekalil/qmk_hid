@@ -1,12 +1,12 @@
 [package]
-name = "qmk_hid"
+name = "corne_hid"
 version = "0.1.13-corne.1"
 edition = "2024"
 license = "BSD-3-Clause"
-description = "Commandline tool to interact with QMK devices via their raw HID interface"
+description = "Command-line HID configurator for legacy Vial foostan Corne keyboards"
 authors = ["Daniel Schaefer <dhs@frame.work>"]
 keywords = ["hid", "qmk", "keyboard"]
-repository = "https://github.com/FrameworkComputer/qmk_hid"
+repository = "https://github.com/jessekalil/qmk_hid"
 
 [dependencies]
 clap = { version = "4.5", features = ["derive"] }

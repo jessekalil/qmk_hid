@@ -1,4 +1,3 @@
-pub mod factory;
 pub mod raw_hid;
 pub mod via;
 
@@ -52,7 +51,7 @@ pub struct Found {
 /// # Examples
 ///
 /// ```
-/// use qmk_hid::format_bcd;
+/// use corne_hid::format_bcd;
 ///
 /// let ver = format_bcd(0x0213);
 /// assert_eq!(ver, "2.1.3");

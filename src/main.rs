@@ -1,41 +1,19 @@
-use std::{thread, time::Duration};
-
 use clap::{Parser, Subcommand};
 
 extern crate hidapi;
 
 use hidapi::{DeviceInfo, HidApi};
 
-use qmk_hid::factory::*;
-use qmk_hid::raw_hid::*;
-use qmk_hid::via::*;
-use qmk_hid::*;
+use corne_hid::raw_hid::*;
+use corne_hid::via::*;
+use corne_hid::*;
 
 const CORNE_RGBLIGHT_LIMIT_VAL: f32 = 120.0;
 
 #[derive(Subcommand, Debug)]
 enum Commands {
-    Factory(FactorySubcommand),
     Via(ViaSubcommand),
     Qmk(QmkSubcommand),
-}
-
-/// Factory
-#[derive(Parser, Debug)]
-#[command(arg_required_else_help = true)]
-struct FactorySubcommand {
-    /// Light up single LED
-    #[arg(long)]
-    led: Option<u8>,
-
-    #[arg(short)]
-    serialnum: bool,
-
-    #[arg(long)]
-    bios_mode: Option<bool>,
-
-    #[arg(long)]
-    factory_mode: Option<bool>,
 }
 
 /// QMK
@@ -55,20 +33,16 @@ struct ViaSubcommand {
     #[arg(long)]
     info: bool,
 
-    /// Flash device indication (backlight) 3x
-    #[arg(long)]
-    device_indication: bool,
-
     /// Set RGB brightness percentage or get, if no value provided
-    #[arg(long)]
+    #[arg(long, value_parser = clap::value_parser!(u8).range(0..=100))]
     rgb_brightness: Option<Option<u8>>,
 
-    /// Set RGB effect or get, if no value provided
-    #[arg(long)]
+    /// Set RGB effect (0-34) or get, if no value provided
+    #[arg(long, value_parser = clap::value_parser!(u8).range(0..=34))]
     rgb_effect: Option<Option<u8>>,
 
-    /// Set RGB effect speed or get, if no value provided (0-255)
-    #[arg(long)]
+    /// Set RGB effect speed or get, if no value provided (0-3)
+    #[arg(long, value_parser = clap::value_parser!(u8).range(0..=3))]
     rgb_effect_speed: Option<Option<u8>>,
 
     /// Set RGB hue or get, if no value provided. (0-255)
@@ -84,23 +58,11 @@ struct ViaSubcommand {
     #[arg(long)]
     rgb_saturation: Option<Option<u8>>,
 
-    /// Set backlight brightness percentage or get, if no value provided
-    #[arg(long)]
-    backlight: Option<Option<u8>>,
-
-    /// Set backlight breathing or get, if no value provided
-    #[arg(long)]
-    backlight_breathing: Option<Option<bool>>,
-
-    /// Save RGB/backlight value, otherwise it won't persist through keyboard reboot. Can be used
+    /// Save RGB values, otherwise they won't persist through keyboard reboot. Can be used
     /// by itself or together with other argument.
     #[arg(long)]
     save: bool,
 
-    // TODO:
-    // - RGB light
-    // - LED matrix
-    // - audio
     /// Reset the EEPROM contents (Not supported by all firmware)
     #[arg(long)]
     eeprom_reset: bool,
@@ -110,7 +72,7 @@ struct ViaSubcommand {
     bootloader: bool,
 }
 
-/// RAW HID and VIA commandline for QMK devices
+/// RAW HID and legacy Vial RGBLIGHT command line for the foostan Corne
 #[derive(Parser, Debug)]
 #[command(version, arg_required_else_help = true)]
 struct ClapCli {
@@ -126,12 +88,12 @@ struct ClapCli {
     verbose: bool,
 
     /// VID (Vendor ID) in hex digits
-    #[arg(long)]
-    vid: Option<String>,
+    #[arg(long, default_value = "4653")]
+    vid: String,
 
     /// PID (Product ID) in hex digits
-    #[arg(long)]
-    pid: Option<String>,
+    #[arg(long, default_value = "0001")]
+    pid: String,
 }
 
 fn main() {
@@ -144,8 +106,8 @@ fn main() {
                 &api,
                 args.list,
                 args.verbose,
-                args.vid.as_deref(),
-                args.pid.as_deref(),
+                Some(&args.vid),
+                Some(&args.pid),
             );
 
             let dev_infos = match args.command {
@@ -180,21 +142,6 @@ fn use_device(args: &ClapCli, api: &HidApi, dev_info: &DeviceInfo) {
     let device = dev_info.open_device(api).unwrap();
 
     match &args.command {
-        Some(Commands::Factory(args)) => {
-            if args.serialnum {
-                send_factory_command(&device, 0x04, 0).unwrap();
-            }
-            if let Some(bios_mode) = args.bios_mode {
-                send_factory_command(&device, 0x05, bios_mode as u8).unwrap();
-            }
-            if let Some(factory_mode) = args.factory_mode {
-                send_factory_command(&device, 0x06, factory_mode as u8).unwrap();
-            }
-            if let Some(led) = args.led {
-                println!("Lighting up LED: {led}");
-                send_factory_command(&device, 0x02, led).unwrap();
-            }
-        }
         Some(Commands::Qmk(args)) => {
             if args.console {
                 qmk_console(&device);
@@ -220,22 +167,6 @@ fn use_device(args: &ClapCli, api: &HidApi, dev_info: &DeviceInfo) {
                 println!("Layout Options:       0x{layout_opts:08X}");
                 println!("Switch Matrix State:  0x{matrix_state:08X}"); // TODO: Decode
                 println!("VIA FWVER:            0x{fw_ver:08X}");
-            } else if args.device_indication {
-                // Works with RGB and single zone backlight keyboards
-                // Device indication doesn't work well with all effects
-                // So it's best to save the currently configured one, switch to solid color and later back.
-                let cur_effect = get_rgb_u8(&device, ViaRgbLightValue::Effect as u8).unwrap();
-                // Solid effect is always 1
-                set_rgb_u8(&device, ViaRgbLightValue::Effect as u8, 1).unwrap();
-
-                // QMK recommends to repeat this 6 times, every 200ms
-                for _ in 0..6 {
-                    set_keyboard_value(&device, ViaKeyboardValueId::DeviceIndication, 0).unwrap();
-                    thread::sleep(Duration::from_millis(200));
-                }
-
-                // Restore effect
-                set_rgb_u8(&device, ViaRgbLightValue::Effect as u8, cur_effect).unwrap();
             } else if let Some(arg_brightness) = args.rgb_brightness {
                 if let Some(percentage) = arg_brightness {
                     let brightness = (CORNE_RGBLIGHT_LIMIT_VAL * percentage as f32) / 100.0;
@@ -289,29 +220,6 @@ fn use_device(args: &ClapCli, api: &HidApi, dev_info: &DeviceInfo) {
                 let (hue, saturation) = get_rgb_color(&device).unwrap();
                 println!("Color Hue:        {hue}");
                 println!("Color Saturation: {saturation}");
-                save(args.save, &device);
-            } else if let Some(arg_backlight) = args.backlight {
-                if let Some(percentage) = arg_backlight {
-                    let brightness = (255.0 * percentage as f32) / 100.0;
-                    set_backlight(
-                        &device,
-                        ViaBacklightValue::Brightness as u8,
-                        brightness.round() as u8,
-                    )
-                    .unwrap();
-                }
-                let brightness =
-                    get_backlight(&device, ViaBacklightValue::Brightness as u8).unwrap();
-                let percentage = (100.0 * brightness as f32) / 255.0;
-                println!("Brightness: {}%", percentage.round());
-                save(args.save, &device);
-            } else if let Some(arg_breathing) = args.backlight_breathing {
-                if let Some(breathing) = arg_breathing {
-                    set_backlight(&device, ViaBacklightValue::Effect as u8, breathing as u8)
-                        .unwrap();
-                }
-                let breathing = get_backlight(&device, ViaBacklightValue::Effect as u8).unwrap();
-                println!("Breathing: : {:?}", breathing == 1);
                 save(args.save, &device);
             } else if args.save {
                 save(args.save, &device);
